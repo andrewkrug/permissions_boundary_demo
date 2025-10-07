@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Sets up the IAM roles and policies for the AWS Permissions Boundary lab.
+  This creates one overly permissive policy, one "guardrail" boundary policy,
+  and two roles to demonstrate the boundary's effect.
+
+Resources:
+  # SECTION 1: IAM POLICIES
+  # This is the overly permissive policy granting god-like access.
+  BroadAdminPolicy:
+    Type: 'AWS::IAM::ManagedPolicy'
+    Properties:
+      ManagedPolicyName: 'Broad-Admin-Policy-CFN'
+      Description: 'Allows all actions. For lab demonstration purposes ONLY.'
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: '*'
+            Resource: '*'
+
+  # This is the "guardrail" policy that will act as our boundary.
+  EC2GuardrailBoundary:
+    Type: 'AWS::IAM::ManagedPolicy'
+    Properties:
+      ManagedPolicyName: 'EC2-Guardrail-Boundary-CFN'
+      Description: 'Permissions boundary that restricts actions to EC2 only.'
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: 'ec2:*'
+            Resource: '*'
+
+  # SECTION 2: IAM ROLES
+  # Role #1: Has the broad policy attached but NO boundary. This is the dangerous one.
+  JuniorDevUnrestrictedRole:
+    Type: 'AWS::IAM::Role'
+    Properties:
+      RoleName: 'Junior-Dev-Unrestricted-CFN'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - !Ref BroadAdminPolicy
+      Description: 'Junior developer role WITHOUT a permissions boundary.'
+
+  # Role #2: Has the broad policy BUT is restricted by the permissions boundary.
+  JuniorDevRestrictedRole:
+    Type: 'AWS::IAM::Role'
+    Properties:
+      RoleName: 'Junior-Dev-Restricted-CFN'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root'
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - !Ref BroadAdminPolicy
+      # This is the key line that applies the guardrail!
+      PermissionsBoundary: !Ref EC2GuardrailBoundary
+      Description: 'Junior developer role RESTRICTED by a permissions boundary.'
+
+Outputs:
+  UnrestrictedRoleName:
+    Description: "The name of the unrestricted IAM role to test with."
+    Value: !Ref JuniorDevUnrestrictedRole
+  RestrictedRoleName:
+    Description: "The name of the restricted (permissions boundary) IAM role to test with."
+    Value: !Ref JuniorDevRestrictedRole
